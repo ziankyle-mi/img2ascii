@@ -1,40 +1,31 @@
 # img2ascii
 
-so uhm you put img here and it turns to ascii.. thats basically it.
-
-Drop, paste, or pick an image — get clean ASCII art locally in your browser, copy it, or download it as `.txt` or `.png`. Zero uploads, zero backend.
+Put an image in, get ASCII art out. Runs locally in your browser—no uploads, no accounts, no backend.
 
 ## What it does
 
-- **Drag & drop / paste / click** any image (PNG, JPG, WebP, GIF frame)
-- **50/50 split stage** — original image on the left, live ASCII output on the right
-- **5 modes** — `standard`, `braille` (2×4 sub-pixel Unicode), `blocks` (Bayer 4×4 halftone), `matrix`, `edges` (Sobel sculpted relief)
-- **Inline controls** — scrubbable/editable `cols` (20–240), `contrast` (0.5–2.5), `invert` (flips output + PNG export to dark canvas), `dither`
-- **Export** — `[copy]`, `[download .txt]`, `[download .png]`
+- **Input:** Drag and drop, paste (`Cmd/Ctrl+V`), or click to pick a PNG, JPG, WebP, or GIF frame.
+- **Modes:** `standard` (66-level ramp), `braille` (2×4 sub-pixel Unicode), `blocks` (Bayer 4×4 halftone), `matrix`, and `edges` (Sobel sculpted relief).
+- **Controls:** Scrubbable or editable `cols` (`20–240`) and `contrast` (`0.5–2.5`), `invert` (flips the output pane and PNG export to matte `#0b0b0c` dark void), and `dither`.
+- **Export:** `[copy]`, `[download .txt]`, and HiDPI `[download .png]`.
 
-## Stack (niche & spread out)
+## Stack
 
-| Layer | Choice | Why |
-| :--- | :--- | :--- |
-| **ASCII Engine** | **AssemblyScript → WebAssembly** (`engine/ascii.ts` → `public/ascii.wasm`) | ~2 KB compiled `.wasm` binary with deterministic scratch memory (zero heap leaks) |
-| **Concurrency** | **Web Worker** (`src/worker.ts`) | Keeps the UI responsive while converting high-res images |
-| **Frontend UI** | **SolidJS + TypeScript** (`src/App.tsx`) | Fine-grained signals, no virtual DOM, tiny bundle |
-| **Styling** | **Vanilla CSS + Open Props + Lightning CSS** (`src/styles.css`) | Zero Tailwind, native nesting, warm Swiss Paper monochrome tokens |
-| **Font** | **Self-hosted JetBrains Mono** (`public/fonts/`) | Zero third-party font requests |
-| **Lint & Format** | **Biome** | One fast Rust tool instead of ESLint + Prettier |
-| **Tests** | **Node native `node:test`** (`tests/ascii.test.mjs`) | Tests the compiled `.wasm` binary directly with zero extra test dependencies |
-| **Deploy** | **Cloudflare Pages** | Static `dist/` build, 100% client-side |
+- **Engine:** AssemblyScript -> WebAssembly ([engine/ascii.ts](engine/ascii.ts) -> `public/ascii.wasm`) with reusable linear-memory buffers, 1%–99% auto-levels, and 3×3 sharpening.
+- **Worker:** Web Worker ([src/worker.ts](src/worker.ts)) keeping the main thread free.
+- **UI & CSS:** SolidJS + TypeScript ([src/App.tsx](src/App.tsx)), Vanilla CSS + Open Props + Lightning CSS ([src/styles.css](src/styles.css)), self-hosted `JetBrains Mono`.
+- **Tooling:** Vite, Biome, native Node `node:test` ([tests/ascii.test.mjs](tests/ascii.test.mjs)).
 
 ## Run locally
 
 ```bash
 npm install
-npm run dev      # compiles WASM + starts Vite dev server
-npm test         # compiles WASM + runs native node:test suite
+npm run dev      # compile WASM + start Vite dev server
+npm test         # compile WASM + run native node:test suite
 npm run lint     # Biome check
-npm run build    # production build to dist/
+npm run build    # static production build to dist/
 ```
 
-## Visual Direction
+## Design Notes
 
-Built on [Option 1 — Swiss Paper / Editorial Mono](design/option-1-swiss-paper.jpg) (concepts archived in [`design/`](design/)).
+Built on [Option 1 — Swiss Paper / Editorial Mono](design/option-1-swiss-paper.jpg) with a transparent vector SVG favicon ([public/favicon.svg](public/favicon.svg)). Early visual explorations live in [`design/`](design/).
