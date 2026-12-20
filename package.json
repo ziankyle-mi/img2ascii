@@ -1,0 +1,27 @@
+{
+  "name": "img2ascii",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:wasm": "asc engine/ascii.ts --target release",
+    "dev": "npm run build:wasm && vite",
+    "build": "npm run build:wasm && vite build",
+    "preview": "vite preview",
+    "test": "npm run build:wasm && node --test tests/*.test.mjs",
+    "lint": "biome check src tests",
+    "format": "biome check --write src tests"
+  },
+  "dependencies": {
+    "open-props": "^1.7.16",
+    "solid-js": "^1.9.5"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^1.9.4",
+    "assemblyscript": "^0.27.32",
+    "lightningcss": "^1.29.2",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.2",
+    "vite-plugin-solid": "^2.11.2"
+  }
+}
