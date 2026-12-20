@@ -8,8 +8,8 @@ Drop, paste, or pick an image — get clean ASCII art locally in your browser, c
 
 - **Drag & drop / paste / click** any image (PNG, JPG, WebP, GIF frame)
 - **50/50 split stage** — original image on the left, live ASCII output on the right
-- **4 modes** — `standard`, `braille` (2×4 sub-pixel Unicode), `blocks`, `matrix`
-- **Inline controls** — scrubbable/editable `cols` (20–160), `invert`, `dither` (Floyd-Steinberg)
+- **5 modes** — `standard`, `braille` (2×4 sub-pixel Unicode), `blocks` (Bayer 4×4 halftone), `matrix`, `edges` (Sobel sculpted relief)
+- **Inline controls** — scrubbable/editable `cols` (20–240), `contrast` (0.5–2.5), `invert` (flips output + PNG export to dark canvas), `dither`
 - **Export** — `[copy]`, `[download .txt]`, `[download .png]`
 
 ## Stack (niche & spread out)

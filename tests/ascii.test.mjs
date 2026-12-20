@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-const MODE = { standard: 0, braille: 1, blocks: 2, matrix: 3 };
+const MODE = { standard: 0, braille: 1, blocks: 2, matrix: 3, edges: 4 };
 
 async function loadEngine() {
   const bytes = await readFile(new URL("../public/ascii.wasm", import.meta.url));
@@ -21,12 +21,12 @@ function render(
   width,
   height,
   rgba,
-  { mode = MODE.standard, invert = 0, dither = 0 } = {},
+  { mode = MODE.standard, invert = 0, dither = 0, contrast = 1.2 } = {},
 ) {
   const ptr = wasm.prepare(width, height);
   assert.ok(ptr > 0, "prepare should return a valid pointer");
   new Uint8Array(wasm.memory.buffer, ptr, width * height * 4).set(rgba);
-  const len = wasm.convert(width, height, mode, invert, dither);
+  const len = wasm.convert(width, height, mode, invert, dither, contrast);
   const outPtr = wasm.outputPtr();
   return new TextDecoder().decode(new Uint8Array(wasm.memory.buffer, outPtr, len));
 }
@@ -81,10 +81,43 @@ test("packs 2x4 braille dots in exact Unicode bit order", async () => {
   assert.ok([...yellow].some((ch) => ch !== "\u2800" && ch !== "\n"));
 });
 
-test("supports blocks and matrix modes and reuses memory safely across repeated calls", async () => {
+test("supports blocks halftone, auto-levels stretch, and reuses memory safely", async () => {
   const wasm = await loadEngine();
   assert.equal(render(wasm, 2, 1, solidFrame(2, 1, 0, 0, 0), { mode: MODE.blocks }), "██");
   assert.equal(render(wasm, 2, 1, solidFrame(2, 1, 0, 0, 0), { mode: MODE.matrix }), "@@");
+
+  // Low-contrast gradient (60..190) stretches to full solid ink -> blank paper in blocks mode.
+  const grad = new Uint8Array(16 * 4 * 4);
+  for (let y = 0; y < 4; y++) {
+    for (let x = 0; x < 16; x++) {
+      const v = Math.round(60 + (x / 15) * 130);
+      const off = (y * 16 + x) * 4;
+      grad[off] = v;
+      grad[off + 1] = v;
+      grad[off + 2] = v;
+      grad[off + 3] = 255;
+    }
+  }
+  const blockOut = render(wasm, 16, 4, grad, { mode: MODE.blocks, dither: 1 });
+  assert.ok(
+    blockOut.includes("█") && blockOut.includes(" "),
+    "auto-levels should hit full black and paper",
+  );
+
+  // Edges mode sculpts a bright shape on dark void when inverted without background noise.
+  const box = solidFrame(8, 8, 0, 0, 0);
+  for (let y = 2; y < 6; y++) {
+    for (let x = 2; x < 6; x++) {
+      box.set([255, 255, 255, 255], (y * 8 + x) * 4);
+    }
+  }
+  const edgeOut = render(wasm, 8, 8, box, { mode: MODE.edges, invert: 1, dither: 0 });
+  const edgeLines = edgeOut.split("\n");
+  assert.equal(edgeLines[0], "        ", "dark background stays clean empty void");
+  assert.ok(
+    edgeLines[2].includes("@") || edgeLines[2].includes("%"),
+    "lit shape edge sculpts densely",
+  );
 
   const startPages = wasm.memory.buffer.byteLength;
   for (let i = 0; i < 50; i++) {

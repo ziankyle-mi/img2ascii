@@ -1,14 +1,17 @@
 import type { ConvertRequest, ConvertResponse } from "./worker";
 
-export const MODES = ["standard", "braille", "blocks", "matrix"] as const;
+export const MODES = ["standard", "braille", "blocks", "matrix", "edges"] as const;
 export type Mode = (typeof MODES)[number];
 
 export const COLS_MIN = 20;
-export const COLS_MAX = 160;
+export const COLS_MAX = 240;
+export const CONTRAST_MIN = 0.5;
+export const CONTRAST_MAX = 2.5;
 
 export interface ConvertOptions {
   mode: Mode;
   cols: number;
+  contrast: number;
   invert: boolean;
   dither: boolean;
 }
@@ -26,11 +29,15 @@ const MODE_ID: Record<Mode, number> = {
   braille: 1,
   blocks: 2,
   matrix: 3,
+  edges: 4,
 };
 
 const PAPER_BG = "#f7f6f2";
 const INK_FG = "#161614";
-const CHAR_ASPECT = 0.5;
+const VOID_BG = "#0b0b0c";
+const LIGHT_FG = "#eceae3";
+// Matches JetBrains Mono 0.6em glyph advance at tight 1.0 line-height.
+const CHAR_ASPECT = 0.58;
 
 let worker: Worker | null = null;
 let jobSeq = 0;
@@ -64,8 +71,13 @@ function getWorker(): Worker {
 }
 
 export function clampCols(value: number): number {
-  if (!Number.isFinite(value)) return 80;
+  if (!Number.isFinite(value)) return 100;
   return Math.max(COLS_MIN, Math.min(COLS_MAX, Math.round(value)));
+}
+
+export function clampContrast(value: number): number {
+  if (!Number.isFinite(value)) return 1.2;
+  return Math.round(Math.max(CONTRAST_MIN, Math.min(CONTRAST_MAX, value)) * 10) / 10;
 }
 
 export async function decodeImage(blob: Blob, name: string): Promise<LoadedImage> {
@@ -133,6 +145,7 @@ export function convertToAscii(bitmap: ImageBitmap, opts: ConvertOptions): Promi
       mode: MODE_ID[opts.mode],
       invert: opts.invert,
       dither: opts.dither,
+      contrast: clampContrast(opts.contrast),
     };
     getWorker().postMessage(req, [rgba]);
   });
@@ -159,13 +172,13 @@ export function downloadTxt(text: string, sourceName: string): void {
   );
 }
 
-export function downloadPng(text: string, sourceName: string): void {
+export function downloadPng(text: string, sourceName: string, inverted = false): void {
   const lines = text.split("\n");
   const dpr = 2;
-  const fontSize = 14;
-  const lineHeight = 16;
-  const padX = 40;
-  const padY = 36;
+  const fontSize = 12;
+  const lineHeight = 12;
+  const padX = 36;
+  const padY = 32;
 
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d");
@@ -183,10 +196,10 @@ export function downloadPng(text: string, sourceName: string): void {
   canvas.height = logicalH * dpr;
   ctx.scale(dpr, dpr);
 
-  ctx.fillStyle = PAPER_BG;
+  ctx.fillStyle = inverted ? VOID_BG : PAPER_BG;
   ctx.fillRect(0, 0, logicalW, logicalH);
 
-  ctx.fillStyle = INK_FG;
+  ctx.fillStyle = inverted ? LIGHT_FG : INK_FG;
   ctx.font = font;
   ctx.textBaseline = "top";
 

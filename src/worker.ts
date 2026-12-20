@@ -1,7 +1,14 @@
 interface WasmExports {
   memory: WebAssembly.Memory;
   prepare(width: number, height: number): number;
-  convert(width: number, height: number, mode: number, invert: number, dither: number): number;
+  convert(
+    width: number,
+    height: number,
+    mode: number,
+    invert: number,
+    dither: number,
+    contrast: number,
+  ): number;
   outputPtr(): number;
 }
 
@@ -14,6 +21,7 @@ export interface ConvertRequest {
   mode: number;
   invert: boolean;
   dither: boolean;
+  contrast: number;
 }
 
 export interface ConvertResponse {
@@ -47,7 +55,7 @@ function loadEngine(wasmUrl: string): Promise<WasmExports> {
 }
 
 self.onmessage = async (event: MessageEvent<ConvertRequest>) => {
-  const { id, wasmUrl, width, height, rgba, mode, invert, dither } = event.data;
+  const { id, wasmUrl, width, height, rgba, mode, invert, dither, contrast } = event.data;
   try {
     const wasm = await loadEngine(wasmUrl);
     const ptr = wasm.prepare(width, height);
@@ -60,7 +68,7 @@ self.onmessage = async (event: MessageEvent<ConvertRequest>) => {
     }
 
     new Uint8Array(wasm.memory.buffer, ptr, width * height * 4).set(new Uint8Array(rgba));
-    const byteLen = wasm.convert(width, height, mode, invert ? 1 : 0, dither ? 1 : 0);
+    const byteLen = wasm.convert(width, height, mode, invert ? 1 : 0, dither ? 1 : 0, contrast);
     const outPtr = wasm.outputPtr();
     const text = decoder.decode(new Uint8Array(wasm.memory.buffer, outPtr, byteLen));
 

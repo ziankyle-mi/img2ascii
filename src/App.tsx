@@ -2,10 +2,13 @@ import { For, Show, createEffect, createSignal, onCleanup, onMount } from "solid
 import {
   COLS_MAX,
   COLS_MIN,
+  CONTRAST_MAX,
+  CONTRAST_MIN,
   type LoadedImage,
   MODES,
   type Mode,
   clampCols,
+  clampContrast,
   convertToAscii,
   decodeImage,
   downloadPng,
@@ -16,7 +19,8 @@ import {
 export default function App() {
   const [image, setImage] = createSignal<LoadedImage | null>(null);
   const [mode, setMode] = createSignal<Mode>("braille");
-  const [cols, setCols] = createSignal(80);
+  const [cols, setCols] = createSignal(100);
+  const [contrast, setContrast] = createSignal(1.2);
   const [invert, setInvert] = createSignal(false);
   const [dither, setDither] = createSignal(true);
   const [ascii, setAscii] = createSignal("");
@@ -66,7 +70,7 @@ export default function App() {
 
     // Scale from actual rendered glyph metrics (handles system Braille fallbacks accurately).
     const scale = Math.min(availW / measuredW, availH / measuredH);
-    const fitted = Math.max(4, Math.min(13.5, current * scale));
+    const fitted = Math.max(2.5, Math.min(13.5, current * scale));
     const rounded = Math.floor(fitted * 10) / 10;
     if (Math.abs(rounded - current) >= 0.1) setFontSize(rounded);
   }
@@ -76,6 +80,7 @@ export default function App() {
     const img = image();
     const currentMode = mode();
     const currentCols = cols();
+    const currentContrast = contrast();
     const currentInvert = invert();
     const currentDither = dither();
     if (!img) return;
@@ -86,6 +91,7 @@ export default function App() {
     convertToAscii(img.bitmap, {
       mode: currentMode,
       cols: currentCols,
+      contrast: currentContrast,
       invert: currentInvert,
       dither: currentDither,
     })
@@ -172,17 +178,13 @@ export default function App() {
     input.value = String(clamped);
   }
 
-  function onColsScrub(e: PointerEvent) {
+  function startScrub(e: PointerEvent, apply: (dx: number) => void) {
     e.preventDefault();
     const startX = e.clientX;
-    const startCols = cols();
     const target = e.currentTarget as HTMLElement;
     target.setPointerCapture(e.pointerId);
 
-    const onMove = (ev: PointerEvent) => {
-      const delta = Math.round((ev.clientX - startX) / 4);
-      setCols(clampCols(startCols + delta));
-    };
+    const onMove = (ev: PointerEvent) => apply(ev.clientX - startX);
     const onUp = () => {
       target.removeEventListener("pointermove", onMove);
       target.removeEventListener("pointerup", onUp);
@@ -192,6 +194,30 @@ export default function App() {
     target.addEventListener("pointermove", onMove);
     target.addEventListener("pointerup", onUp);
     target.addEventListener("pointercancel", onUp);
+  }
+
+  function onColsScrub(e: PointerEvent) {
+    const start = cols();
+    startScrub(e, (dx) => setCols(clampCols(start + Math.round(dx / 4))));
+  }
+
+  function onContrastInput(e: Event) {
+    const raw = (e.currentTarget as HTMLInputElement).valueAsNumber;
+    if (Number.isFinite(raw) && raw >= CONTRAST_MIN && raw <= CONTRAST_MAX) {
+      setContrast(clampContrast(raw));
+    }
+  }
+
+  function onContrastBlur(e: Event) {
+    const input = e.currentTarget as HTMLInputElement;
+    const clamped = clampContrast(input.valueAsNumber);
+    setContrast(clamped);
+    input.value = clamped.toFixed(1);
+  }
+
+  function onContrastScrub(e: PointerEvent) {
+    const start = contrast();
+    startScrub(e, (dx) => setContrast(clampContrast(start + dx / 80)));
   }
 
   async function onCopy() {
@@ -310,20 +336,22 @@ export default function App() {
               </Show>
             </div>
 
-            <Show when={image()}>
-              {(img) => (
-                <div class="meta">
-                  <span class="meta-name">{img().name}</span>
-                  <span class="meta-dim">
-                    {img().width} × {img().height}
-                  </span>
-                </div>
-              )}
-            </Show>
-
-            <Show when={dragging()}>
-              <span class="drop-hint">drop to convert</span>
-            </Show>
+            <div class="meta">
+              <Show
+                when={image()}
+                fallback={<span class="meta-dim">png · jpg · webp · gif</span>}
+              >
+                {(img) => (
+                  <>
+                    <span class="meta-name">{img().name}</span>
+                    <span class="meta-dim">
+                      {img().width} × {img().height} ·{" "}
+                      {dragging() ? "drop to convert" : "click, drop, or paste"}
+                    </span>
+                  </>
+                )}
+              </Show>
+            </div>
           </button>
 
           <Show when={error()}>
@@ -338,7 +366,7 @@ export default function App() {
         <section
           ref={outputPaneRef}
           class="pane pane-output"
-          classList={{ "is-busy": busy() }}
+          classList={{ "is-busy": busy(), "is-inverted": invert() }}
           aria-label="ASCII art output"
         >
           <Show
@@ -390,6 +418,35 @@ export default function App() {
             </span>
           </div>
 
+          <div class="cols-control">
+            <label
+              for="contrast-input"
+              class="cols-label"
+              title="Drag left or right to adjust contrast"
+              onPointerDown={onContrastScrub}
+            >
+              contrast
+            </label>
+            <span class="bracket" aria-hidden="true">
+              [
+            </span>
+            <input
+              id="contrast-input"
+              type="number"
+              class="cols-input"
+              min={CONTRAST_MIN}
+              max={CONTRAST_MAX}
+              step={0.1}
+              value={contrast().toFixed(1)}
+              onInput={onContrastInput}
+              onBlur={onContrastBlur}
+              aria-label="Tonal contrast"
+            />
+            <span class="bracket" aria-hidden="true">
+              ]
+            </span>
+          </div>
+
           <button
             type="button"
             class="toggle"
@@ -428,7 +485,7 @@ export default function App() {
             type="button"
             class="action"
             disabled={!hasOutput()}
-            onClick={() => downloadPng(ascii(), sourceName())}
+            onClick={() => downloadPng(ascii(), sourceName(), invert())}
           >
             [download .png]
           </button>
